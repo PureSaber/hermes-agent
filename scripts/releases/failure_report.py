@@ -145,9 +145,13 @@ def pending_verdicts(jobs: dict[str, str | None]) -> dict[str, str]:
 
 
 def markdown(failures: list[Failure], *, title: str, auto: list[str], publish_hint: str = "",
-             pending: tuple[str, ...] | list[str] = ()) -> str:
-    """``pending`` are the test jobs still running when the run is already publishable."""
+             pending: tuple[str, ...] | list[str] = (), reused: tuple[str, ...] | list[str] = ()) -> str:
+    """``pending`` are the test jobs still running when the run is already publishable;
+    ``reused`` the jobs a retry took from earlier runs of the claim (resume.py): they skipped
+    in this run and passed in the run they come from."""
     lines = [f"## {title}", ""]
+    if reused:
+        lines += [f"Reused from earlier runs of the claim (passed there): {', '.join(sorted(reused))}.", ""]
     if pending:
         lines += [f"**Publishable with {len(pending)} test job{'s' if len(pending) != 1 else ''} still running"
                   + (f" and {len(auto)} failed" if auto else "") + ".** "
