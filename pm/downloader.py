@@ -9,6 +9,7 @@ Transport is https, plus plain http on loopback (test servers) and on the
 user's own npm registry when it is http (``Source.http_mirror``, #150032).
 Bytes from that registry are pinned by sha256 and bounded in size before the
 hash check; anything it refuses or cannot serve falls back to the next source.
+``HERMES_PM_REQUIRE_HTTPS=1`` opts out of that registry exception.
 
 Partial state is the downloader's own. Files land in a managed
 partials area keyed by sha256(url). One process owns each key while it
@@ -60,6 +61,12 @@ _CHECKPOINT_SECONDS = 5.0
 # whoever sits on its path) from filling the disk before the hash check runs.
 _HTTP_MIRROR_MAX_BYTES = 256 << 20
 _PINNED = re.compile(r"[a-f0-9]{64}")
+# Opt-in strict transport: set to 1 to refuse even the user's plain-http npm registry.
+_REQUIRE_HTTPS_ENV = "HERMES_PM_REQUIRE_HTTPS"
+
+
+def _https_required() -> bool:
+    return os.environ.get(_REQUIRE_HTTPS_ENV, "").strip().lower() in {"1", "true", "yes", "on"}
 
 
 def _pinned(sha256: str) -> bool:
@@ -202,7 +209,8 @@ class Source:
     http_mirror: str = ""
 
     def plain_http(self) -> bool:
-        return bool(self.http_mirror) and self.url.startswith(self.http_mirror) and _pinned(self.sha256)
+        return (bool(self.http_mirror) and self.url.startswith(self.http_mirror) and _pinned(self.sha256)
+                and not _https_required())
 
     def byte_limit(self) -> int | None:
         return _HTTP_MIRROR_MAX_BYTES if self.plain_http() else None
@@ -354,7 +362,8 @@ class Download:
             for url in (source.url, *source.fallbacks):
                 plain = url == source.url and source.plain_http()
                 if not (url.startswith("https://") or _loopback(url) or plain):
-                    raise ValueError(f"refusing non-https url: {url}")
+                    strict = f" ({_REQUIRE_HTTPS_ENV} is set)" if _https_required() else ""
+                    raise ValueError(f"refusing non-https url: {url}{strict}")
 
         # Probe the whole plan before reporting a denominator. A missing
         # Content-Length keeps the bar indeterminate until that file ends.

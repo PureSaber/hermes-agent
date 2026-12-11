@@ -142,6 +142,20 @@ def test_plain_http_npm_mirror_serves_pinned_bytes(tmp_path, monkeypatch, dl_ser
             assert source.dest.read_bytes() == body
 
 
+def test_require_https_refuses_the_http_npm_mirror(tmp_path, monkeypatch):
+    """HERMES_PM_REQUIRE_HTTPS=1 opts out of the http npm mirror: its pinned URL is refused before any dial."""
+    from pm.downloader import Download, Source
+
+    mirror = "http://127.0.0.2:9/"
+    source = Source(mirror + "tool.tgz", tmp_path / "t", "a" * 64, http_mirror=mirror)
+    monkeypatch.delenv("HERMES_PM_REQUIRE_HTTPS", raising=False)
+    assert source.plain_http()
+    monkeypatch.setenv("HERMES_PM_REQUIRE_HTTPS", "1")
+    monkeypatch.setattr(Download, "_probe", lambda *_a, **_k: pytest.fail("dialed the http mirror"))
+    with pytest.raises(ValueError, match="refusing non-https url: .*HERMES_PM_REQUIRE_HTTPS is set"):
+        Download([source], partials_dir=tmp_path / "p").run()
+
+
 @pytest.mark.parametrize("source", ["lock row", "fallback"])
 def test_plain_http_is_only_for_the_users_npm_mirror(tmp_path, source):
     """A pinned lock row or archive on http stays refused: only the npmrc registry chose http."""
