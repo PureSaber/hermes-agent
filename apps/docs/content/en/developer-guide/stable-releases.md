@@ -262,6 +262,12 @@ summary. Any other failure fails at once, its log saying why it was not retried:
 a retry of a deterministic red only doubles the time to it. A known failure
 (`tests/install/KNOWN_FAILURES.md`) is never retried.
 
+To rerun install/update legs against the same candidate after fixing only a test,
+dispatch `install-e2e.yml` with `commit=<candidate sha>`, `test-ref=<branch with
+the fix>` and `route=<leg name fragment>`. The legs take `tests/install/**` (and
+the matrix generator and report scripts) from `test-ref`; the product, and every
+commit the installer is served, stay the candidate's.
+
 ### Waive a flaky test
 
 A red test job blocks `publish` even after every build passed, and nothing after

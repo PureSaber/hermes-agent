@@ -49,6 +49,10 @@ on:
         description: Commit to test and build. Empty keeps the triggering commit.
         type: string
         default: ''
+      test-ref:
+        description: "Branch, tag or SHA whose tests/install/** drives this leg (a rerun with fixed test scripts against the same candidate). Empty: the candidate's own."
+        type: string
+        default: ''
       install-method:
         description: 'How OLD gets installed. Supported: desktop-installer@latest (website exe, AHK-clicked), installer-script (irm | iex install.ps1) and installer-script+desktop (the same with -IncludeDesktop). Declared-but-TODO methods skip.'
         required: true
@@ -150,6 +154,28 @@ jobs:
         with:
           ref: ${{ inputs.commit || github.sha }}
           fetch-depth: 0
+
+      # A rerun of an old candidate with fixed test drivers: tests/install/** comes from test-ref,
+      # everything else (the product, and every commit serve.git hands the installer) stays at the
+      # candidate. skip-worktree keeps the drivers' clean-checkout guard (`git status -uno`) true. A
+      # full fetch, never --depth: a shallow boundary would cut the history serve.git is cloned from.
+      - name: Use test drivers from ${{ inputs.test-ref }}
+        if: inputs.test-ref != ''
+        shell: bash
+        timeout-minutes: 5
+        env:
+          TEST_REF: ${{ inputs.test-ref }}
+        run: |
+          set -euo pipefail
+          for try in 1 2 3; do
+            git fetch --no-tags origin "$TEST_REF" && break
+            [ "$try" -lt 3 ] || exit 1
+            sleep $((try * 10))
+          done
+          git checkout FETCH_HEAD -- tests/install
+          git reset -q -- tests/install
+          git ls-files -z -- tests/install | xargs -0 git update-index --skip-worktree --
+          echo "tests/install/** from $TEST_REF ($(git rev-parse FETCH_HEAD)) over candidate $(git rev-parse HEAD)"
 
       # Old installers refresh PATH after winget installs ripgrep, dropping the
       # process-only uv path. Supply the tool before running those shipped scripts.

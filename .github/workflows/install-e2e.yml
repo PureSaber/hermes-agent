@@ -47,6 +47,11 @@ on:
         required: false
         type: string
         default: ''
+      test-ref:
+        description: "Branch, tag or SHA whose tests/install/** and matrix/report scripts drive the legs, e.g. the branch with a fixed test. Empty = the tested commit's own."
+        required: false
+        type: string
+        default: ''
       route:
         description: 'Which legs to run: all = every OS; both/update/installer = the linux legs; windows-desktop / macos-desktop = that OS; bundled / windows-bundled / macos-bundled = the signed-bundle legs. Anything else selects legs by name (a leg or job name, or a fragment of one).'
         required: false
@@ -82,6 +87,11 @@ on:
     inputs:
       commit:
         description: Commit to test and build. Empty keeps the triggering commit.
+        type: string
+        default: ''
+      test-ref:
+        description: "Branch, tag or SHA whose tests/install/** and matrix/report scripts drive the legs (a rerun with fixed tests against the same candidate). Empty = the tested commit's own."
+        required: false
         type: string
         default: ''
       release:
@@ -218,7 +228,7 @@ jobs:
     steps:
       - uses: useblacksmith/checkout@25227e61ff9dafe400e22fa487b673eac4e4409a  # v1
         with:
-          ref: ${{ inputs.commit }}
+          ref: ${{ inputs.test-ref || inputs.commit }}
           sparse-checkout: scripts/sandbox/generate-e2e-matrix.mjs
           sparse-checkout-cone-mode: false
       - id: gen
@@ -390,6 +400,44 @@ jobs:
               -o "$RUNNER_TEMP/e2e-inputs/$name" "$url"
             ls -l "$RUNNER_TEMP/e2e-inputs/$name"
           done
+      # HEAD's default tools for the macOS OLD -> HEAD GUI legs (install-e2e-macos-run.yml seeds
+      # them into each leg's PM fetch cache). The candidate's own pins; the pinned mirror backs
+      # the upstream url, and the hash decides.
+      - name: Fetch HEAD's default tool archives once for the macOS GUI legs
+        id: pm-fetch
+        if: matrix.os == 'macos'
+        continue-on-error: true
+        timeout-minutes: 8
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - "$RUNNER_TEMP/pm-fetch" <<'PY'
+          import hashlib, json, pathlib, subprocess, sys
+          out = pathlib.Path(sys.argv[1])
+          lock = json.loads(pathlib.Path("pm/lock.json").read_text(encoding="utf-8"))["packages"]
+          mirror = json.loads(pathlib.Path("pm/artifact-mirror.json").read_text(encoding="utf-8"))
+          for name in ("chromium", "cua-driver"):
+              pin = lock[name]["artifacts"]["darwin-arm64"]
+              dest = out / f"fetch-{pin['sha256']}" / pin["url"].rsplit("/", 1)[-1]
+              dest.parent.mkdir(parents=True, exist_ok=True)
+              for url in (pin["url"], f"{mirror['origin']}/{mirror['prefix']}{pin['sha256']}"):
+                  curl = ["curl", "-fsSL", "--retry", "4", "--retry-all-errors", "--retry-delay", "3",
+                          "--connect-timeout", "20", "--max-time", "240", "-o", str(dest), url]
+                  if subprocess.run(curl, check=False).returncode == 0 and \
+                          hashlib.sha256(dest.read_bytes()).hexdigest() == pin["sha256"]:
+                      print(f"{name}: {dest.stat().st_size} bytes from {url}")
+                      break
+              else:
+                  sys.exit(f"{name}: no url served the pinned bytes")
+          PY
+      - name: Upload HEAD's default tool archives
+        if: steps.pm-fetch.outcome == 'success'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: install-e2e-pm-fetch-${{ matrix.os }}
+          path: ${{ runner.temp }}/pm-fetch
+          retention-days: 3
+          if-no-files-found: error
       - name: Upload the leg inputs
         if: matrix.assets != ''
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -414,6 +462,7 @@ jobs:
     uses: ./.github/workflows/install-e2e-run.yml
     with:
       commit: ${{ inputs.commit }}
+      test-ref: ${{ inputs.test-ref }}
       install-method: ${{ matrix.install_method }}
       update-method: ${{ matrix.update_method }}
       install-ref: ${{ matrix.install_ref }}
@@ -431,6 +480,7 @@ jobs:
     uses: ./.github/workflows/install-e2e-windows-run.yml
     with:
       commit: ${{ inputs.commit }}
+      test-ref: ${{ inputs.test-ref }}
       inputs-artifact: install-e2e-inputs-windows
       install-method: ${{ matrix.install_method }}
       update-method: ${{ matrix.update_method }}
@@ -449,6 +499,7 @@ jobs:
     uses: ./.github/workflows/install-e2e-run.yml
     with:
       commit: ${{ inputs.commit }}
+      test-ref: ${{ inputs.test-ref }}
       install-method: ${{ matrix.install_method }}
       update-method: ${{ matrix.update_method }}
       install-ref: ${{ matrix.install_ref }}
@@ -467,7 +518,9 @@ jobs:
     uses: ./.github/workflows/install-e2e-macos-run.yml
     with:
       commit: ${{ inputs.commit }}
+      test-ref: ${{ inputs.test-ref }}
       inputs-artifact: install-e2e-inputs-macos
+      pm-fetch-artifact: install-e2e-pm-fetch-macos
       install-method: ${{ matrix.install_method }}
       update-method: ${{ matrix.update_method }}
       install-ref: ${{ matrix.install_ref }}
@@ -489,7 +542,7 @@ jobs:
     steps:
       - uses: useblacksmith/checkout@25227e61ff9dafe400e22fa487b673eac4e4409a  # v1
         with:
-          ref: ${{ inputs.commit }}
+          ref: ${{ inputs.test-ref || inputs.commit }}
           sparse-checkout: tests/install/e2e-assets/playback.html
           sparse-checkout-cone-mode: false
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -555,7 +608,7 @@ jobs:
     steps:
       - uses: useblacksmith/checkout@25227e61ff9dafe400e22fa487b673eac4e4409a  # v1
         with:
-          ref: ${{ inputs.commit }}
+          ref: ${{ inputs.test-ref || inputs.commit }}
           sparse-checkout: |
             scripts/sandbox/generate-e2e-matrix.mjs
             tests/install/e2e-assets/known-failures.json
