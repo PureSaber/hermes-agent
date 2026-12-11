@@ -153,16 +153,13 @@ function asDarwin(input) {
   return { ...input, platform: 'darwin' }
 }
 
-test('desktop compiler ships a native tree without get-windows, as stage-native-deps degrades it', async () => {
-  // An interrupted install can leave get-windows absent (#90829), as pnpm's name-based skip of
-  // the optional declaration did (#149861); staging then leaves it out and the app ships
-  // without read_window_below instead of failing the build.
+test('desktop compiler refuses a darwin native tree without get-windows', async () => {
+  // get-windows is a regular dependency on macOS: an absent package is a broken install, and a
+  // bundle without it would lose read_window_below silently (#149861).
   const { buildDesktop } = await import('../scripts/build/desktop.mjs')
   const input = asDarwin(fixture())
   rmSync(join(input.nativeDeps, 'get-windows'), { recursive: true, force: true })
-  await buildDesktop(input)
-  expect(existsSync(join(input.out, 'electron-main.mjs'))).toBe(true)
-  expect(existsSync(join(input.out, 'node_modules/get-windows'))).toBe(false)
+  await expect(buildDesktop(input)).rejects.toThrow(/missing its macOS helper/)
 }, 60000)
 
 test('desktop compiler refuses a staged get-windows without its macOS helper', async () => {
