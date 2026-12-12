@@ -41,4 +41,5 @@ jobs:
           if-no-files-found: ignore
       - name: Record baseline revision
         if: always()
-        run: echo 'Official base without patch: `4ec59a0c741a7ed6ad0369f5e898fd7a719c2c69`' >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          echo 'Official base without patch: `4ec59a0c741a7ed6ad0369f5e898fd7a719c2c69`' >> "$GITHUB_STEP_SUMMARY"
