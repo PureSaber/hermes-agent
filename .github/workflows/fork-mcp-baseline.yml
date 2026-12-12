@@ -1,0 +1,44 @@
+name: Fork MCP Windows baseline comparison
+on:
+  push:
+    branches: [codex/fork-ci-baseline-mcp]
+permissions:
+  contents: read
+jobs:
+  baseline:
+    name: Compare Windows failures with official base
+    runs-on: windows-2025
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out official base without the patch
+        uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+        with:
+          ref: 4ec59a0c741a7ed6ad0369f5e898fd7a719c2c69
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Set up official locked Python and test dependencies
+        uses: ./.github/actions/setup-pm
+        with:
+          extras: '[]'
+          test-environment: 'true'
+          cache-suffix: fork-mcp-cold-start
+      - name: Run the same two failing MCP test files on the base
+        run: |
+          set -o pipefail
+          scripts/run_tests.sh \
+            tests/tools/mcp/test_mcp_http_lifecycle.py \
+            tests/tools/mcp/test_mcp_oauth_configured_client.py \
+            --file-retries 0 -j 4 -q 2>&1 | tee "$RUNNER_TEMP/mcp-baseline-results.txt"
+      - name: Upload baseline test output
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mcp-windows-base-results
+          path: ${{ runner.temp }}/mcp-baseline-results.txt
+          if-no-files-found: ignore
+      - name: Record baseline revision
+        if: always()
+        run: echo 'Official base without patch: `4ec59a0c741a7ed6ad0369f5e898fd7a719c2c69`' >> "$GITHUB_STEP_SUMMARY"
