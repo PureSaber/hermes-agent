@@ -1,0 +1,69 @@
+name: Fork MCP cold-start validation
+
+on:
+  push:
+    branches: [codex/fork-ci-cold-start-mcp]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-mcp-cold-start-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: MCP gateway validation (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out exact upstream PR commit
+        uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+        with:
+          ref: 12994c28682e30c4e11e7c80a13fdb83118b89b5
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify tested revision
+        run: test "$(git rev-parse HEAD)" = 12994c28682e30c4e11e7c80a13fdb83118b89b5
+      - name: Set up official locked Python and test dependencies
+        id: setup
+        uses: ./.github/actions/setup-pm
+        with:
+          extras: '[]'
+          test-environment: 'true'
+          cache-suffix: fork-mcp-cold-start
+      - name: Run all blocking code checks on Linux
+        if: runner.os == 'Linux'
+        run: python scripts/check --base 4ec59a0c741a7ed6ad0369f5e898fd7a719c2c69
+      - name: Run gateway regressions and MCP tests with the canonical runner
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: |
+          set -o pipefail
+          scripts/run_tests.sh \
+            tests/gateway/test_api_cold_start_tools.py \
+            tests/gateway/test_agent_cache.py \
+            tests/gateway/test_agent_cache_route_change_release.py \
+            tests/gateway/test_single_profile_flip_keeps_launch_work.py \
+            tests/gateway/test_api_server.py \
+            tests/tools/mcp/ \
+            --file-retries 0 -j 4 -q 2>&1 | tee "$RUNNER_TEMP/mcp-test-results.txt"
+      - name: Upload test output
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mcp-results-${{ matrix.os }}
+          path: ${{ runner.temp }}/mcp-test-results.txt
+          if-no-files-found: ignore
+      - name: Record tested commit
+        if: always()
+        run: |
+          echo 'Tested PR #167977 commit: `12994c28682e30c4e11e7c80a13fdb83118b89b5`' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Official PM pins, canonical test runner, Linux and Windows GitHub-hosted runners.' >> "$GITHUB_STEP_SUMMARY"
