@@ -28,11 +28,11 @@ jobs:
       - name: Check out exact upstream PR commit
         uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
         with:
-          ref: 12994c28682e30c4e11e7c80a13fdb83118b89b5
+          ref: c3dd5f700aaf9a5dd4b8c15b88564be49ee51dff
           fetch-depth: 0
           persist-credentials: false
       - name: Verify tested revision
-        run: test "$(git rev-parse HEAD)" = 12994c28682e30c4e11e7c80a13fdb83118b89b5
+        run: test "$(git rev-parse HEAD)" = c3dd5f700aaf9a5dd4b8c15b88564be49ee51dff
       - name: Set up official locked Python and test dependencies
         id: setup
         uses: ./.github/actions/setup-pm
@@ -42,7 +42,7 @@ jobs:
           cache-suffix: fork-mcp-cold-start
       - name: Run all blocking code checks on Linux
         if: runner.os == 'Linux'
-        run: python scripts/check --base 4ec59a0c741a7ed6ad0369f5e898fd7a719c2c69
+        run: python scripts/check --base 776a61c84b325ec1262417e093a6539dfe7e711d
       - name: Run gateway regressions and MCP tests with the canonical runner
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: |
@@ -65,5 +65,5 @@ jobs:
       - name: Record tested commit
         if: always()
         run: |
-          echo 'Tested PR #167977 commit: `12994c28682e30c4e11e7c80a13fdb83118b89b5`' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Tested PR #167977 commit: `c3dd5f700aaf9a5dd4b8c15b88564be49ee51dff`' >> "$GITHUB_STEP_SUMMARY"
           echo 'Official PM pins, canonical test runner, Linux and Windows GitHub-hosted runners.' >> "$GITHUB_STEP_SUMMARY"
