@@ -16,7 +16,7 @@ jobs:
       - name: Check out official base without the patch
         uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
         with:
-          ref: 776a61c84b325ec1262417e093a6539dfe7e711d
+          ref: f0561fc0305c99ddbff360f420807736367b9f50
           fetch-depth: 2
           persist-credentials: false
       - name: Set up official locked Python and test dependencies
@@ -42,4 +42,4 @@ jobs:
       - name: Record baseline revision
         if: always()
         run: |
-          echo 'Official base without patch: `776a61c84b325ec1262417e093a6539dfe7e711d`' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Official base without patch: `f0561fc0305c99ddbff360f420807736367b9f50`' >> "$GITHUB_STEP_SUMMARY"
